@@ -4,26 +4,74 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>日本踏破之旅</title>
+    <!-- 引入 Google Fonts: Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
     <!-- 引入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                    },
+                },
+            },
+        };
+    </script>
     <!-- 引入 React 和 ReactDOM -->
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
     <!-- 引入 Babel 用於解析 JSX -->
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    
+    <script src="https://unpkg.com/@babel/standalone@7.26.10/babel.min.js"></script>
+
     <style>
-        body { font-family: "Noto Sans TC", sans-serif; }
+        body {
+            font-family: "Noto Sans TC", sans-serif;
+        }
+        @keyframes modalFadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes modalZoomIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .modal-backdrop {
+            animation: modalFadeIn 0.2s ease-out;
+        }
+        .modal-panel {
+            animation: modalZoomIn 0.2s ease-out;
+        }
     </style>
 </head>
 <body>
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState } = React;
+        const { useState, useEffect, useMemo, useCallback } = React;
 
         // ----------------------------------------------------------------------
-        // 圖示組件 (Icon Components) - 使用 SVG 替代 Lucide 依賴以確保單檔運作
+        // 站點與 Repo 設定 (Site & Repository Configuration)
+        // ----------------------------------------------------------------------
+        const mapConfig = {
+            title: "日本踏破",
+            description: "我的日本全境制霸與旅遊足跡紀錄",
+            embedSrc: "https://www.google.com/maps/d/embed?mid=1ccDBWMO01_kv8AlZFYi-3fFAEDs&ehbc=2E312F",
+        };
+
+        const repoConfig = {
+            owner: "strayfrog",
+            repo: "travel_record",
+            branch: "main",
+            dataPath: "data/albums.json",
+            tokenKey: "travel_record_gh_token",
+        };
+
+        // ----------------------------------------------------------------------
+        // 圖示組件 (Icon Components)
         // ----------------------------------------------------------------------
         const MapIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" /><line x1="8" y1="2" x2="8" y2="18" /><line x1="16" y1="6" x2="16" y2="22" /></svg>;
         const ImageIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" /></svg>;
@@ -31,422 +79,289 @@
         const ExternalLinkIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>;
         const CameraIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>;
         const ArrowRightIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></svg>;
-        const ChevronDownIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="6 9 12 15 18 9" /></svg>;
-        const ChevronUpIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="18 15 12 9 6 15" /></svg>;
         const MapPinIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>;
         const XIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>;
+        const PlusIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>;
+        const TrashIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>;
+        const EditIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>;
+        const UploadIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>;
+        const KeyIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" /></svg>;
+        const TableIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="3" y1="15" x2="21" y2="15" /><line x1="9" y1="3" x2="9" y2="21" /></svg>;
 
         // ----------------------------------------------------------------------
-        // 資料設定 (Data Configuration)
+        // GitHub Contents API & 工具函式
         // ----------------------------------------------------------------------
+        function toBase64Utf8(str) {
+            const bytes = new TextEncoder().encode(str);
+            let binary = "";
+            const chunkSize = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+            }
+            return btoa(binary);
+        }
 
-        const mapConfig = {
-            title: "日本踏破",
-            description: "我的日本全境制霸與旅遊足跡紀錄",
-            embedSrc: "https://www.google.com/maps/d/embed?mid=1ccDBWMO01_kv8AlZFYi-3fFAEDs&ehbc=2E312F",
-        };
+        function fromBase64Utf8(base64) {
+            const binary = atob(base64.replace(/\s/g, ""));
+            const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+            return new TextDecoder().decode(bytes);
+        }
 
-        const albumsData = [
-            {
-                id: 22,
-                url: "https://photos.app.goo.gl/3UVPo33HViGD8NXo7",
-                title: "2026.10 京都皮克敏之旅",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczMpit1EhhcJlUeaTdVZ7V8sfCbAJT1_TS5zQlg_v8XBE9FLKNWcMUhqW6X3niVAKXCD_gB_IO7eTvYPqwKO5IRbYsVKs4JNzATJCnG3uY95TK7jyrql1R84gp-V3fg_liF3UWmSbyLHNhmxiVOy4bZVpg=w1270-h953-s-no-gm?authuser=0",
-                date: "2026-10-08",
-                description: "以皮克敏活動為主軸，搭配自己口袋名單內的景點。",
-                tag: "皮克敏",
-                schedule: [
-                    { day: "D1", title: "抵達高松移動至京都", details: "東山區域皮克敏活動，入住 東橫inn五条大通，晚餐京都燒肉處弘。" },
-                    { day: "D2", title: "京都郊區皮克敏活動", details: "洛西竹林公園，大園三千院，寂光院，隨心院，御香宮神社。" },
-                    { day: "D3", title: "敦賀半日遊，高雄神護寺", details: "敦賀氣比神宮、紅磚倉庫，歐洲軒，高雄神護寺，晚餐 マルシン天津飯。" },
-                    { day: "D4", title: "城崎温泉", details: "城崎温泉泡湯，搭纜車下午回京都移動至岡山。" },
-                    { day: "D5", title: "岡山→高松空港", details: "從岡山移動到高松站，再搭乘機場巴士。" }
-                ]
-            },
-            {
-                id: 1,
-                url: "https://photos.app.goo.gl/BeKtPZqSqTv5our79",
-                title: "2025.12 沖繩 全國制覇",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczOG7OuY_69IkSsC7qg4ITsMqB-B-MYlZLWjN4Z45BdsNz5AsC7nuv1gn09NQq_pAAN99NJXW_BQa0CDR14wmhy-ZwXw9pkfvt7gftyVfJq_l1v_aeMKgpAWJN--3Y2SxUKBRA5SukK8WQ8kueo-wX_NqA=w1470-h828-s-no-gm?authuser=0", 
-                date: "2025-12-16",
-                description: "達成日本全國制霸的重要里程碑，那霸、首里城、美國村巡禮。",
-                tag: "全國制覇",
-                schedule: [
-                    { day: "D1", title: "抵達那霸", details: "搭乘 IT288 抵達那霸，入住 B/C Hotel，晚餐國際通。" },
-                    { day: "D2", title: "首里城與中部巡禮", details: "參訪首里城，前往美國村，享用 A&W 漢堡與 Blue Seal 冰淇淋。" },
-                    { day: "D3", title: "北部巴士一日遊", details: "參加 HIP HOP Bus Tour (水族館、古宇利島)，晚餐 Steak House 88。" },
-                    { day: "D4", title: "波上宮與返程", details: "波上宮參拜，瀨長島看飛機，搭乘 IT289 返台。" }
-                ]
-            },
-            {
-                id: 2,
-                url: "https://photos.app.goo.gl/o4k3X3Er81rmN8Jt8",
-                title: "2025.08 四國環島與山陽",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczMPbGq3Nw4TNCLgrUvYKPypxZJ_npWMQW1JiYLM4TcY_3S2_kt-nmoFfkhf6477h_nVGWLJeBJNqqwOWaenuiIS388gofpAi3W91Afy13q1HdpVQAHBDzemreutNpFVwllGA_nQSX0u0kQGTwsqgEJYpQ=w1470-h828-s-no-gm?authuser=0", 
-                date: "2025-08-04",
-                description: "幕末歷史探訪之旅，利用巴士 Pass 與 JR Pass 環遊四國四縣及廣島山口。",
-                tag: "四國踏破",
-                schedule: [
-                    { day: "D1", title: "關西進、和歌山", details: "長榮航空抵達關西，前往和歌山，遊覽和歌山城，黑潮市場。" },
-                    { day: "D2", title: "德島漩渦", details: "搭乘南海渡輪至德島，鳴門公園看漩渦，眉山纜車，阿波舞會館。" },
-                    { day: "D3", title: "高知龍馬行", details: "高速巴士至高知，高知城，桂濱 (坂本龍馬像)，弘人市場晚餐。" },
-                    { day: "D4", title: "松山道後", details: "前往松山，松山城，道後溫泉本館泡湯。" },
-                    { day: "D5", title: "香川至廣島", details: "高松金刀比羅宮，高松城，移動至廣島。" },
-                    { day: "D6", title: "廣島與吳市", details: "廣島原爆圓頂，吳市海事博物館。" },
-                    { day: "D7", title: "宮島嚴島神社", details: "宮島口搭船，嚴島神社海上鳥居，彌山。" },
-                    { day: "D8", title: "萩市巡禮", details: "移動至萩市，萩城下町散策，明治維新胎動之地。" },
-                    { day: "D9", title: "山口秋芳洞", details: "新山口，秋芳洞 (鐘乳石)，琉璃光寺。" },
-                    { day: "D10", title: "福岡移動", details: "新山口前往博多，福岡市區散策。" },
-                    { day: "D11", title: "福岡返程", details: "搭機返台。" }
-                ]
-            },
-            {
-                id: 3, 
-                url: "https://photos.app.goo.gl/pG52kPhi4qEgBZ3z7", 
-                title: "2025.02 新潟靜岡中部縱斷", 
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczOYNlI2ANBUvbs2uC0z1fpim30m1FMsAFaplZuXexvKoIB4shpWEXGEFvfVb0G0WKAI-X8DgKmK_isuB6fW_xncdWRBHE7bqWHVMjNXPjMC7bZ-tg04tngQ-u0VQiZT0Y3X8NmE51riRBliZx2Od0U_vw=w1470-h828-s-no-gm?authuser=0g",
-                date: "2025-02-18", 
-                description: "縱貫新潟、長野、靜岡至名古屋，富士山與伊豆半島巡禮。", 
-                tag: "中部縱斷",
-                schedule: [
-                    { day: "D1", title: "新潟進", details: "IT216 抵達新潟，品嚐佐渡弁慶迴轉壽司，彌彥神社。" },
-                    { day: "D2", title: "長野善光寺", details: "移動至長野，參訪善光寺，長壽食堂。" },
-                    { day: "D3", title: "輕井澤與橫濱", details: "經由輕井澤前往橫濱，中華街、港未來夜景。" },
-                    { day: "D4", title: "箱根周遊", details: "小田原城，箱根海賊船與登山纜車。" },
-                    { day: "D5", title: "靜岡富士山", details: "三島大吊橋 (Skywalk)，御殿場 Outlet，移動至靜岡。" },
-                    { day: "D6", title: "伊豆與小丸子", details: "清水櫻桃小丸子樂園，熱海，靜岡。" },
-                    { day: "D7", title: "名古屋美食", details: "伊豆全景公園，豐川稻荷，移動至名古屋。" },
-                    { day: "D8", title: "岐阜飛驒牛", details: "岐阜散策，馬喰一代飛驒牛饗宴，名古屋榮町。" },
-                    { day: "D9", title: "吉卜力與返程", details: "吉卜力公園，中部國際機場 (IT273) 返台。" }
-                ]
-            },
-            {
-                id: 4, 
-                url: "https://photos.app.goo.gl/ytxktu9e8aBALppq6", 
-                title: "2024.12 關西北陸與合掌村", 
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczPRnkcuMaMx6BTzU9LE1e77PIfjDVVuwtMAdjgjTDIGc7f1NNefcK1Ra6uS58F69cUSwWofcjKnPk1m3m4Hm7kdP7aZSfzlLAsc7_azn6dwgZk1sFwl1zYnMJacCB6AAeFHt85TTJBFBe-3kdOAKl5spA=w1470-h828-s-no-gm?authuser=0",
-                date: "2024-12-15", 
-                description: "冬季的關西與北陸之旅，造訪金澤兼六園與夢幻白川鄉。", 
-                tag: "雪國絕景",
-                schedule: [
-                    { day: "D1", title: "關西抵達", details: "KHH->KIX，入住日航關空飯店。" },
-                    { day: "D2", title: "神戶巡禮", details: "移動至神戶，異人館，神戶牛排。" },
-                    { day: "D3", title: "京都與近江", details: "移動至京都，近江八幡水鄉巡禮。" },
-                    { day: "D4", title: "前進北陸", details: "京都前往金澤，金澤城，兼六園。" },
-                    { day: "D5", title: "金澤漫遊", details: "近江町市場，21世紀美術館。" },
-                    { day: "D6", title: "白川鄉合掌村", details: "金澤搭巴士至白川鄉合掌村，再前往高山。" },
-                    { day: "D7", title: "飛驒高山返程", details: "高山老街，移動至名古屋中部國際機場返台。" }
-                ]
-            },
-            {
-                id: 5, 
-                url: "https://photos.app.goo.gl/dxVpD9FBR2jQQCxR9", 
-                title: "2024.09 東京迪士尼與北關東", 
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczPpkuui4EDDiflFaGuFxTTyrO3F1FNznL-4_d8bJyDK4mwdN3ckxtlW9NYV7qgBTaJH__zzAQcuLh4u73JaP4uTe3fw4yLjs4EQMAFKidRLEOeBUe-3R32gSbYS3JzuXuvBMIKDvyErDY7GVnf4y8I9xg=w1470-h828-s-no-gm?authuser=0",
-                date: "2024-09-11", 
-                description: "北關東溫泉（草津、伊香保）、日光東照宮與東京迪士尼雙樂園。", 
-                tag: "迪士尼",
-                schedule: [
-                    { day: "D1", title: "東京橫濱", details: "BR108 抵達成田，入住 APA 橫濱 Bay Tower。" },
-                    { day: "D2", title: "茨城花海", details: "國營常陸海濱公園 (掃帚草)，移動至水戶。" },
-                    { day: "D3", title: "小江戶川越", details: "川越冰川神社，移動至高崎。" },
-                    { day: "D4", title: "名湯巡禮", details: "草津溫泉 (湯畑)，伊香保溫泉 (石段街)。" },
-                    { day: "D5", title: "日光東照宮", details: "宇都宮餃子，參訪世界遺產日光東照宮。" },
-                    { day: "D6", title: "富士山景", details: "新倉山淺間公園，淺草雷門，入住淺草。" },
-                    { day: "D7", title: "迪士尼海洋", details: "東京迪士尼海洋 (Fantasy Springs)。" },
-                    { day: "D8", title: "迪士尼樂園", details: "東京迪士尼樂園全日遊。" },
-                    { day: "D9", title: "返程", details: "飯店早餐，成田機場 (BR107) 返台。" }
-                ]
-            },
-            {
-                id: 6, 
-                url: "https://photos.app.goo.gl/96NfzdYiy3WKWC5d8", 
-                title: "2024.04 東北追櫻之旅", 
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczMxz0u0vQdTYkY0EN-csX9a7HbSA0_r3u38O8w_WbRpVgDqteKkJh1gCCxNsG9tLlKzpiRjOlQEgecCXEBiOrch0R-rVDOqZNYS9QKBVma5nS2zE7R_lCwgiQbAs9QSfEI_3L6qw23Msi6oZor9MAuMBw=w1470-h828-s-no-gm?authuser=0",
-                date: "2024-04-25", 
-                description: "縱貫東北六縣與函館，追逐櫻花前線。", 
-                tag: "賞櫻",
-                schedule: [
-                    { day: "D1", title: "仙台進", details: "TPE->FUK->SDJ，抵達仙台，品嚐牛舌。" },
-                    { day: "D2", title: "弘前城櫻花", details: "移動至弘前，弘前公園滿開櫻花。" },
-                    { day: "D3", title: "函館五稜郭", details: "新幹線穿過青函隧道，五稜郭塔，金森倉庫。" },
-                    { day: "D4", title: "青森睡魔", details: "八戶，青森睡魔之家，A-FACTORY。" },
-                    { day: "D5", title: "秋田角館", details: "角館武家屋敷垂櫻，田澤湖環湖巴士。" },
-                    { day: "D6", title: "松島與會津", details: "日本三景松島，移動至會津若松，鶴城。" },
-                    { day: "D7", title: "大內宿", details: "大內宿茅草屋，移動至盛岡/花卷。" },
-                    { day: "D8", title: "福岡轉機", details: "花巻空港飛往福岡空港，福岡散策。" },
-                    { day: "D9", title: "返程", details: "福岡搭機返台。" }
-                ]
-            },
-            {
-                id: 7, 
-                url: "https://photos.app.goo.gl/HqKvHhjMNoUUXG7k6", 
-                title: "2023.10 中部北陸與上高地", 
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczPRe3XfQqvOomR60dzGJsG0thMsABLHObzlxN3oR91QeUAvbINN9mHYNGqi2JAIV8Hhjv50T0--XVX43PipNfkQCYiUR_RwDSfXoQV2z5ew_8EoTQFt3xKFdnef5XcKYDx9Vyh49pI6O5rCX_O1Ent35Q=w1470-h828-s-no-gm?authuser=0",
-                date: "2023-10-28", 
-                description: "飛驒高山、上高地賞楓、馬籠妻籠宿與伊勢神宮。", 
-                tag: "上高地",
-                schedule: [
-                    { day: "D1", title: "名古屋進", details: "MM722 抵達中部機場，直奔高山，入住高山櫻庵。" },
-                    { day: "D2", title: "上高地健行", details: "平湯溫泉轉車，上高地 (大正池、河童橋) 絕景健行。" },
-                    { day: "D3", title: "你的名字", details: "飛驒古川巡禮，移動至松本，參觀松本城。" },
-                    { day: "D4", title: "諏訪湖", details: "立石公園俯瞰諏訪湖，移動至名古屋。" },
-                    { day: "D5", title: "明治村", details: "國寶犬山城，博物館明治村。" },
-                    { day: "D6", title: "中山道", details: "中津川，馬籠宿至妻籠宿古道健行。" },
-                    { day: "D7", title: "伊勢神宮", details: "伊勢神宮 (外宮/內宮)，托福橫丁，松阪牛。" },
-                    { day: "D8", title: "名古屋市區", details: "名古屋城，熱田神宮，搭機返台。" }
-                ]
-            },
-            { 
-                id: 8, 
-                url: "https://photos.app.goo.gl/xwuBgcXBPJvsayEW6", 
-                title: "2023.02 北海道道東滑雪",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczOLpkIz7S4yCFu7FZzWL3t8UjlHLkP6I3awTmkGN06muFVR3cG4fTmUvBhhUqZoUeK-nu_yVCGXPqi-LyiEh6PsN8AieFULPGQMGx_y5yeq-OYQRDtpqfBvraUuUqrPPYG4ORZ9xq_1ZP8keDzFHxzHBw=w1470-h828-s-no-gm?authuser=0", 
-                date: "2023-02-04", 
-                description: "道東破冰船、阿寒湖冰上活動與札幌雪祭。", 
-                tag: "道東絕景",
-                schedule: [
-                    { day: "D1", title: "飛往釧路", details: "桃園->羽田->釧路空港，幣舞橋夕陽。" },
-                    { day: "D2", title: "阿寒湖", details: "阿寒定期觀光巴士，冰上釣魚，愛努村。" },
-                    { day: "D3", title: "網走流冰", details: "網走破冰船，北見狐狸村。" },
-                    { day: "D4", title: "札幌雪祭", details: "移動至札幌，大通公園雪祭散策。" },
-                    { day: "D5", title: "二世谷滑雪", details: "前往比羅夫滑雪場，教練課程。" },
-                    { day: "D6", title: "小樽運河", details: "小樽運河，天狗山夜景，LeTAO 甜點。" },
-                    { day: "D7", title: "支笏湖冰濤", details: "支笏湖冰濤祭，千歲 Outlet。" },
-                    { day: "D8", title: "返程", details: "新千歲機場->中部空港->高雄。" }
-                ]
-            },
-            {
-                id: 9,
-                url: "https://photos.app.goo.gl/o5Dr5uZocevBYmYn7",
-                title: "2020.01 北九州溫泉之旅",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczNn9WSs9eaw-I1RED-fIBdkWPTXnNtvPnWiXq3wTfqN727zsQuXDyUIDFrhBVFNOlnA05xdzssvGKwkbkU6jqfqfXdi4ei9st3IoYNSK1weDjqV8juSi2li8kEKg7Y3unHEk1ZKqYv8k4yeHHfwKVsEOA=w1270-h953-s-no-gm?authuser=0",
-                date: "2020-01-05",
-                description: "熊本、佐賀、長崎、福岡的冬日溫泉行。",
-                tag: "九州踏破",
-                schedule: [
-                    { day: "D1", title: "熊本", details: "KHH->KMJ，入住三井花園熊本。" },
-                    { day: "D2", title: "阿蘇火山", details: "九州橫斷巴士，阿蘇山巡禮。" },
-                    { day: "D3", title: "佐賀", details: "前往佐賀，佐賀牛晚餐。" },
-                    { day: "D4", title: "佐世保", details: "九十九島遊船，展海峰。" },
-                    { day: "D5", title: "長崎", details: "長崎原爆資料館，稻佐山千萬夜景。" },
-                    { day: "D6", title: "福岡", details: "唐津，宮地嶽神社，博多屋台。" },
-                    { day: "D7", title: "日田", details: "日田豆田町散策。" },
-                    { day: "D8", title: "返程", details: "熊本機場搭機返台 (KMJ->KHH)。" }
-                ]
-            },
-            {
-                id: 10,
-                url: "https://photos.app.goo.gl/xCZeZfpQDedAKVzS7",
-                title: "2019.10 瀨戶內海藝術祭",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczN-OgDgTAGNxdFak14gJLPFItK8LrEtz3EPefJ5dAArgoTvAma1cKjlBJpTnekl6WTzdneqFGkc1O30Lwwm0gY_4TyBX0EfVySrr-KJopyxac7bx6hA2nbG8Py5wZHYj_0aTKQco55gvJaecT1UYStNaQ=w1270-h953-s-no-gm?authuser=0",
-                date: "2019-10-15",
-                description: "跳島之旅：直島、豐島、小豆島、犬島。",
-                tag: "藝術祭",
-                schedule: [
-                    { day: "D1", title: "高松", details: "KHH->KIX，高速巴士至高松。" },
-                    { day: "D2", title: "男木女木", details: "男木島與女木島（鬼島）巡禮。" },
-                    { day: "D3", title: "直島", details: "草間彌生紅南瓜，地中美術館，Benesse House。" },
-                    { day: "D4", title: "豐島", details: "豐島美術館，心臟音資料館。" },
-                    { day: "D5", title: "小豆島", details: "寒霞溪，橄欖公園，天使之路。" },
-                    { day: "D6", title: "犬島與神戶", details: "犬島精鍊所美術館，搭船至神戶。" },
-                    { day: "D7", title: "神戶", details: "神戶市區散策，BONSAI Cafe。" },
-                    { day: "D8", title: "返程", details: "關西機場返台 (KIX->KHH)。" }
-                ]
-            },
-            {
-                id: 11,
-                url: "https://photos.app.goo.gl/4oeMMpkE6CKaebBX8",
-                title: "2019.05 北海道道南與道央",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczMT1uSYTIXD-9XPKXdcVh8q950lUBzCJ1xJU0cB2x72Oa17WXsGHUmSLu9DWd5tZOuxBGDnDTGcQbVYFTivO5opGdilTbOvEwYVy0KS8Cw9FDIE-1wVsxBQxM-VzOykQk6YFkwzSX6FTIGKFxfz56nsjQ=w1270-h953-s-no-gm?authuser=0",
-                date: "2019-05-14",
-                description: "春季北海道，從函館一路玩到札幌。",
-                tag: "春遊",
-                schedule: [
-                    { day: "D1", title: "札幌", details: "KHH->CTS，大通公園，電視塔。" },
-                    { day: "D2", title: "小樽", details: "小樽運河，音樂盒堂，六花亭。" },
-                    { day: "D3", title: "旭川", details: "旭山動物園（企鵝遊行）。" },
-                    { day: "D4", title: "函館", details: "函館朝市，八幡坂，函館山夜景。" },
-                    { day: "D5", title: "函館", details: "五稜郭，金森倉庫。" },
-                    { day: "D6", title: "登別洞爺", details: "登別地獄谷，洞爺湖花火大會。" },
-                    { day: "D7", title: "返程", details: "新千歲機場採買，返台。" }
-                ]
-            },
-            {
-                id: 12,
-                url: "https://photos.app.goo.gl/oJCR9m4iQR2PD1ea7", 
-                title: "2018.11 南九州鹿兒島宮崎",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczMO70NVQQSQ3D7B1XCy99VV2uGPSaFk0p7S3FMahIEIezuVHXvTZ5P1HkrTEAj1v900MluyewvoITfkV2eV9Ipw79J3p8rQokXgWuruS_sE1x751-OlWAXAF4bjQbL0J7XqDeU7AUV80uKOgOyLhbXfJg=w1275-h953-s-no-gm?authuser=0",
-                date: "2018-11-18",
-                description: "九州環島南半部：熊本、宮崎高千穗、鹿兒島櫻島。",
-                tag: "南九州",
-                schedule: [
-                    { day: "D1", title: "熊本", details: "高雄飛熊本，入住三井花園熊本。" },
-                    { day: "D2", title: "日南海岸", details: "熊本前往宮崎，鵜戶神宮，青島神社。" },
-                    { day: "D3", title: "高千穗", details: "宮崎前往延岡，高千穗峽谷划船。" },
-                    { day: "D4", title: "櫻島火山", details: "移動至鹿兒島，渡輪前往櫻島，天文館通。" },
-                    { day: "D5", title: "指宿砂浴", details: "指宿熱砂浴體驗，池田湖尋找水怪，西大山站。" },
-                    { day: "D6", title: "霧島神宮", details: "霧島神宮參拜，返回熊本，黑亭拉麵。" },
-                    { day: "D7", title: "水前寺", details: "水前寺成趣園，熊本城週邊。" },
-                    { day: "D8", title: "返程", details: "熊本機場搭機返台。" }
-                ]
-            },
-            {
-                id: 13,
-                url: "https://photos.app.goo.gl/sL2ejd6dt73m4jteA",
-                title: "2018.08 山陽山陰與福岡",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczOuPYvR2SQP4ldF0ZX9gXllJdfv_V6AQR1GLw6_TNV1tnR9jts04VLHk3NESLB2KpJLb1SUkjj1jVRAF5K5xRWHt-eAW56BLxzbnoeqMtGbYfZ7lHtSwK5skQ5e-x_g__MHvsNpTOj2ne2NNiQ_5JWS=w1275-h953-s-no-gm?authuser=0",
-                date: "2018-08-05",
-                description: "穿越中國地區，造訪出雲大社與鳥取砂丘。",
-                tag: "緣結之旅",
-                schedule: [
-                    { day: "D1", title: "岡山", details: "KHH->KIX，新幹線至岡山，桃太郎通。" },
-                    { day: "D2", title: "鳥取", details: "鳥取砂丘，砂之美術館，白兔神社。" },
-                    { day: "D3", title: "境港出雲", details: "鬼太郎妖怪街道，出雲大社（結緣）。" },
-                    { day: "D4", title: "廣島", details: "廣島燒，原爆資料館，本通商店街。" },
-                    { day: "D5", title: "兔子島", details: "大久野島（兔子島），尾道拉麵。" },
-                    { day: "D6", title: "門司與防府", details: "小倉，門司港，防府天滿宮。" },
-                    { day: "D7", title: "福岡返程", details: "太宰府天滿宮，福岡市區，搭機返台。" }
-                ]
-            },
-            {
-                id: 14,
-                url: "https://photos.app.goo.gl/4uDeMJBJy5exy78g7",
-                title: "2017.11 關西北陸賞楓",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczOQ4vijRVMmjM9gx74_Kcg6jcUFxw8Tze6RooZdOIyojPkEfy9TQKmhAStIdIbDXjvZe-81aJ9GqwtBcALKfo2LCA0xXsC79TNsnJMI_xckX8pJYh87fUAtgrP-AQdwXbwMD8RD1gAaSdbowlY49LZ_Xg=w1275-h953-s-no-gm?authuser=0",
-                date: "2017-11-11",
-                description: "深秋的關西與北陸，滿山紅葉與文化遺產巡禮。",
-                tag: "賞楓",
-                schedule: [
-                    { day: "D1", title: "神戶動物王國", details: "抵達神戶，與可愛動物近距離互動。" },
-                    { day: "D2", title: "琵琶湖露台", details: "登上琵琶湖 Terrace，俯瞰絕美湖景。" },
-                    { day: "D3", title: "雞足寺與彥根城", details: "雞足寺賞紅葉地毯，參觀國寶彥根城。" },
-                    { day: "D4", title: "金澤富山散策", details: "前進北陸，遊覽富山與金澤市區。" },
-                    { day: "D5", title: "兼六園", details: "參觀日本三名園之首的兼六園，欣賞冬季雪吊。" },
-                    { day: "D6", title: "平等院與二條城", details: "造訪宇治平等院鳳凰堂與京都二條城。" },
-                    { day: "D7", title: "金閣寺與永觀堂", details: "經典金閣寺巡禮，永觀堂欣賞秋季夜楓。" }
-                ]
-            },
-            {
-                id: 15,
-                url: "https://goo.gl/photos/5AubiiF9tewH2iFc6",
-                title: "2017.03 福岡長崎大分",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczNg4sluN3cv-73oA904tHjWM8ZcXwoII6G2CS_2R6UkWtHYCcnyiAC04L6-dYzsvXrpwKgsJ42PT1wk7_lW-vMJfMtFwGE4gMaqE7l6jGHnkvz3LR6csqSn8SjCyj97gbONcIEgda90jPgNdgGkn3LM=w1470-h544-s-no-gm?authuser=0",
-                date: "2017-03-01",
-                description: "西九州初次上陸，深度探索溫泉與歷史名城。",
-                tag: "長崎夜景",
-                schedule: [
-                    { day: "D1", title: "福岡抵達", details: "抵達博多，開啟九州之旅。" },
-                    { day: "D2", title: "長崎行程", details: "長崎市內觀光，夜探稻佐山百萬夜景。" },
-                    { day: "D3", title: "大分地區", details: "由布院或別府溫泉體驗。" },
-                    { day: "D4", title: "福岡回訪", details: "福岡市區最後採買。" }
-                ]
-            },
-            {
-                id: 16,
-                url: "https://goo.gl/photos/3Ya8Q9SDMaHkk4YS7",
-                title: "2016.08 廣島大阪",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczPme_YsXF-iRsWAQ5rPPLGTXy8CTFLcuEkid-KU9evGZR3Okbk_FKgAwO9RIWOjmAqnfyWrfgPWDJeOEIqORGfBVWCmVHTU4wkqtMR-qobWGa30FWN4O41jcYUVrxBV-Cluwvm5-FKGVn0HZkcoBAa4=w1275-h953-s-no-gm?authuser=0",
-                date: "2016-08-01",
-                description: "盛夏的山陽與關西，古橋與老街的交織。",
-                tag: "宮島",
-                schedule: [
-                    { day: "D1", title: "東廣島", details: "抵達東廣島地區，品嚐當地地酒與美食。" },
-                    { day: "D2", title: "錦帶橋與廣島", details: "遊覽岩國錦帶橋，廣島市區紀念建築巡禮。" },
-                    { day: "D3", title: "宮島與尾道", details: "宮島嚴島神社看鳥居，尾道山城漫步。" },
-                    { day: "D4", title: "空堀與天神橋", details: "大阪空堀長屋、天神橋筋商店街深度散策。" }
-                ]
-            },
-            {
-                id: 17,
-                url: "https://goo.gl/photos/Fzm6W3kBXnNveJmS6",
-                title: "2016.03 京阪神岡",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczOjsb05ukIol7RA1kG4-dDqoaj-VQe5hQ_rMGPREuwqyUlk26uldbiTRfxvf8AUFk-MDVEDBYHeBdQGUJ0Gfx-gIpBtWcIdPUoI_rGpYpuubaOFp1_w8HxTJ93tM22gbT1luV7yyPxquBbJhpWj9QZl=w1275-h953-s-no-gm?authuser=0",
-                date: "2016-03-15",
-                description: "關西與岡山縱斷，從千本鳥居到後樂園。",
-                tag: "京阪神岡",
-                schedule: [
-                    { day: "D1", title: "伏見稻荷大社", details: "參拜千本鳥居，品嚐狐狸壽司。" },
-                    { day: "D2", title: "美山町", details: "造訪美山茅草屋之里，感受世外桃源。" },
-                    { day: "D3", title: "天橋立", details: "日本三景天橋立，飛龍觀景觀。" },
-                    { day: "D4", title: "岡山與倉敷", details: "岡山後樂園名園賞景，倉敷美觀地區散策。" },
-                    { day: "D5", title: "三十三間堂", details: "參觀千尊觀音像，感受建築壯闊。" }
-                ]
-            },
-            {
-                id: 18,
-                url: "https://photos.app.goo.gl/dAhzKNcTRVDgGPdu9",
-                title: "2016.03 澳門",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczNN0CuiuB7boDnPCpMiiGi4uIXPnCadE2KFtnAPIi8nVGqzqE-Z70oRp3xHPVeNKqDu4ErWQ3S6dwaZ1muHC2qqEAJ-0dgQmHrJesa95GUNKKVoT9SnfAHWGD2cJgynvwDieA0kjcuGmhXcAwYTm2IqXg=w1275-h953-s-no-gm?authuser=0",
-                date: "2016-03-01",
-                description: "東方拉斯維加斯小旅行，歷史與娛樂的結合。",
-                tag: "小旅行",
-                schedule: [
-                    { day: "D1", title: "賭城區", details: "入住豪華酒店，感受澳門賭城區璀璨氛圍。" },
-                    { day: "D2", title: "舊澳門市區", details: "遊覽大三巴牌坊、玫瑰堂等世界遺產。" },
-                    { day: "D3", title: "媽閣廟", details: "媽閣廟參拜，體驗在地信仰文化。" }
-                ]
-            },
-            {
-                id: 19,
-                url: "https://goo.gl/photos/fD4fodBs2opaFrX18",
-                title: "2015.11 福岡 大分 熊本",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczPriATX7pSCqBp6VFOs1MGNRzV6FRb8IWUaw3VLnbZ6WX5F5LezsSGkllPu0NcJEakb5iPL9HzjSykMxWpYUGRDasJyuoQzG1gdAwvC1KgLg9iRDI8x3eJQIR9niLvnWvjzzZa9FiyVWmm5XwcNljqC5g=w1275-h953-s-no-gm?authuser=0",
-                date: "2015-11-01",
-                description: "九州紅葉季，由布院與阿蘇山的壯闊視野。",
-                tag: "由布院、別府",
-                schedule: [
-                    { day: "D1", title: "福岡", details: "抵達博多，品嚐牛腸鍋與屋台料理。" },
-                    { day: "D2", title: "由布院與別府", details: "漫步金鱗湖，別府地獄溫泉體驗。" },
-                    { day: "D3", title: "阿蘇神社", details: "參訪阿蘇神社，遠眺壯觀的阿蘇火山口。" },
-                    { day: "D4", title: "熊本散策", details: "熊本城市區觀光，尋找部長身影。" },
-                    { day: "D5", title: "太宰府天滿宮", details: "天滿宮祈福，品嚐梅枝餅後返程。" }
-                ]
-            },
-            {
-                id: 20,
-                url: "https://goo.gl/photos/WS6KChnPgpE87duE7",
-                title: "2015.03 京阪神奈姬路滋賀",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczMfIHR7bxctKbW_uuVwAtgsRQe3YPv46I0Oz7L_Sp2za1STB4KjxLZqfwQ8fAuZf4b64yzI37jMpiC6gJ9C-uwbZIJyQaZ7IxlmvUj2V37bozTxBnVKiLY2Sj2a01DS2XVcffs2A2O5U1atT6VAoNV6kA=w1275-h953-s-no-gm?authuser=0",
-                date: "2015-03-01",
-                description: "櫻花季的關西巡禮，世界遺產與主題樂園雙滿足。",
-                tag: "USJ",
-                schedule: [
-                    { day: "D1", title: "奈良東大寺", details: "參訪巨大佛像，與公園小鹿互動。" },
-                    { day: "D2", title: "近江八幡", details: "水鄉漫步，感受近江商人的歷史氣息。" },
-                    { day: "D3", title: "京都御苑", details: "遊覽皇室御苑，欣賞初綻的櫻花。" },
-                    { day: "D4", title: "USJ", details: "環球影城全日狂歡，挑戰熱門設施。" },
-                    { day: "D5", title: "姬路城", details: "參觀壯麗的白鷺城，欣賞修復後的雪白外牆。" },
-                    { day: "D6", title: "黑門市場", details: "大阪廚房美食之旅，最後採買與大餐。" }
-                ]
-            },
-            {
-                id: 21,
-                url: "https://photos.app.goo.gl/R7GzuPMsjk6xJXv5A",
-                title: "2014.08 京阪神",
-                cover: "https://lh3.googleusercontent.com/pw/AP1GczMnMTe8BSk3bu7as-FN9LfuGTXpdJPfzvzXEs44zGGBT_5kGj9SzmZKP2Dff6moQ00xbOW9NUejdDhGhagJVFLWkhOBrGMjSsHNIckiFMPJEmiRY0erGsvWFLgJ2vFhtgZC05A5OQcdVbcLwadSzFKekQ=w1275-h953-s-no-gm?authuser=0",
-                date: "2014-08-01",
-                description: "一切的開始！夏季關西初體驗。",
-                tag: "一切的開始",
-                schedule: [
-                    { day: "D1", title: "大阪城", details: "登上天守閣，俯瞰大阪市景。" },
-                    { day: "D2", title: "嵐山小火車", details: "搭乘嵯峨野觀光小火車，穿梭保津峽美景。" },
-                    { day: "D3", title: "神戶異人館", details: "漫步北野異人館街，感受歐風建築氣息。" },
-                    { day: "D4", title: "大阪逛街", details: "心齋橋、道頓堀最後衝刺，帶著回憶返台。" }
-                ]
-            },
-        ];
+        async function githubFetchFile(token, filePath) {
+            const apiUrl = `https://api.github.com/repos/${repoConfig.owner}/${repoConfig.repo}/contents/${filePath}?ref=${repoConfig.branch}`;
+            const res = await fetch(apiUrl, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: "application/vnd.github+json",
+                },
+                cache: "no-store",
+            });
+            if (res.status === 404) return null;
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.message || `GitHub API 錯誤 (${res.status})`);
+            }
+            return res.json();
+        }
+
+        async function githubPutFile(token, filePath, base64Content, message) {
+            const existing = await githubFetchFile(token, filePath);
+            const apiUrl = `https://api.github.com/repos/${repoConfig.owner}/${repoConfig.repo}/contents/${filePath}`;
+            const body = {
+                message,
+                content: base64Content,
+                branch: repoConfig.branch,
+                ...(existing?.sha ? { sha: existing.sha } : {}),
+            };
+            const res = await fetch(apiUrl, {
+                method: "PUT",
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: "application/vnd.github+json",
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(body),
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.message || `寫入 GitHub 失敗 (${res.status})`);
+            }
+            return res.json();
+        }
+
+        function readFileAsBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const dataUrl = String(reader.result || "");
+                    resolve({
+                        dataUrl,
+                        base64: dataUrl.replace(/^data:[^;]+;base64,/, ""),
+                    });
+                };
+                reader.onerror = () => reject(new Error("讀取圖片失敗"));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function downloadJson(data, filename = "albums.json") {
+            const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // ----------------------------------------------------------------------
+        // Google Sheet 行程表匯入解析 (JSONP，無須後端)
+        // ----------------------------------------------------------------------
+        const HOTEL_PATTERN = /(?:INN|Hotel|Hostel|Resort|飯店|酒店|旅館|民宿|ホテル|賓館|櫻庵|東橫|APA|Dormy|三井花園|超級酒店)/i;
+        const HAS_PRICE_PATTERN = /[￥¥$]\s*[\d,]+/;
+        const PRICE_PATTERN = /[￥¥$]\s*[\d,]+/g;
+
+        function fetchGoogleSheetJsonp(sheetUrl) {
+            const idMatch = sheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+            if (!idMatch) {
+                return Promise.reject(new Error("無效的 Google Sheet 網址"));
+            }
+            const sheetId = idMatch[1];
+            const gidMatch = sheetUrl.match(/[#&?]gid=(\d+)/);
+            const gidParam = gidMatch ? `&gid=${gidMatch[1]}` : "";
+
+            return new Promise((resolve, reject) => {
+                const cbName = `__gsImport_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+                const script = document.createElement("script");
+                let settled = false;
+
+                const cleanup = () => {
+                    if (script.parentNode) script.parentNode.removeChild(script);
+                    delete window[cbName];
+                };
+
+                const timer = setTimeout(() => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    reject(new Error("讀取逾時，請確認試算表權限設為「知道連結的任何人可檢視」"));
+                }, 12000);
+
+                window[cbName] = (payload) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    cleanup();
+                    if (payload?.status !== "ok" || !payload?.table) {
+                        reject(new Error("試算表回傳格式異常"));
+                        return;
+                    }
+                    resolve(payload.table);
+                };
+
+                script.onerror = () => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    cleanup();
+                    reject(new Error("無法載入試算表，請確認網址與公開檢視權限"));
+                };
+
+                script.src = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json;responseHandler=${cbName}${gidParam}`;
+                document.head.appendChild(script);
+            });
+        }
+
+        function parseGvizTable(table) {
+            const grid = (table.rows || []).map((row) =>
+                (row.c || []).map((cell) => (cell && cell.v != null ? String(cell.v).trim() : ""))
+            );
+
+            let headerRowIdx = -1;
+            const dayCols = [];
+            for (let r = 0; r < grid.length; r++) {
+                const found = [];
+                grid[r].forEach((val, colIdx) => {
+                    const m = val.match(/Day\.?\s*(\d+)/i);
+                    if (m) {
+                        const dateMatch = val.match(/(\d{1,2})\/(\d{1,2})/);
+                        found.push({
+                            colIdx,
+                            dayNum: Number(m[1]),
+                            monthDay: dateMatch
+                                ? `${dateMatch[1].padStart(2, "0")}-${dateMatch[2].padStart(2, "0")}`
+                                : null,
+                        });
+                    }
+                });
+                if (found.length > 0) {
+                    headerRowIdx = r;
+                    dayCols.push(...found);
+                    break;
+                }
+            }
+
+            if (headerRowIdx === -1 || dayCols.length === 0) {
+                throw new Error("找不到 Day.1 / Day.2 等天數欄位");
+            }
+
+            // 偵測住宿列位置（用來自動截斷下方的備選口袋名單）
+            let hotelRowIdx = -1;
+            for (let r = headerRowIdx + 2; r < grid.length; r++) {
+                const hasHotel = dayCols.some(({ colIdx }) => {
+                    const val = grid[r][colIdx] || "";
+                    return val && (HOTEL_PATTERN.test(val) || (val.includes("\n") && HAS_PRICE_PATTERN.test(val)));
+                });
+                if (hasHotel) {
+                    hotelRowIdx = r;
+                }
+            }
+
+            const lastActivityRow = hotelRowIdx !== -1 ? hotelRowIdx : grid.length - 1;
+
+            const schedule = dayCols.map(({ colIdx, dayNum }) => {
+                const rawRegion = grid[headerRowIdx + 1]?.[colIdx] || "";
+                const title = rawRegion
+                    .split(/\r?\n/)
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .join("・") || `Day ${dayNum}`;
+
+                const spots = [];
+                let hotelText = "";
+
+                for (let r = headerRowIdx + 2; r <= lastActivityRow; r++) {
+                    const raw = grid[r]?.[colIdx] || "";
+                    if (!raw) continue;
+                    const isHotelRow = r === hotelRowIdx || HOTEL_PATTERN.test(raw);
+                    const cleaned = raw
+                        .replace(PRICE_PATTERN, "")
+                        .split(/\r?\n/)
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                        .join(" ");
+                    if (!cleaned) continue;
+
+                    if (isHotelRow) {
+                        hotelText = `入住 ${cleaned}`;
+                    } else {
+                        spots.push(cleaned);
+                    }
+                }
+
+                let details = spots.join("、");
+                if (hotelText) {
+                    details = details ? `${details}，${hotelText}` : hotelText;
+                }
+                if (details && !details.endsWith("。")) {
+                    details += "。";
+                }
+
+                return {
+                    day: `D${dayNum}`,
+                    title,
+                    details: details || "自由散策 / 返程。",
+                };
+            });
+
+            return {
+                schedule,
+                firstMonthDay: dayCols[0]?.monthDay || null,
+            };
+        }
 
         // ----------------------------------------------------------------------
         // 應用程式組件 (Application Components)
         // ----------------------------------------------------------------------
-
         const ItineraryModal = ({ schedule, isOpen, onClose, title }) => {
-            if (!isOpen || !schedule) return null;
+            useEffect(() => {
+                if (!isOpen) return;
+                const handleKeyDown = (e) => {
+                    if (e.key === "Escape") onClose();
+                };
+                const prevOverflow = document.body.style.overflow;
+                document.body.style.overflow = "hidden";
+                window.addEventListener("keydown", handleKeyDown);
+                return () => {
+                    document.body.style.overflow = prevOverflow;
+                    window.removeEventListener("keydown", handleKeyDown);
+                };
+            }, [isOpen, onClose]);
+
+            if (!isOpen || !schedule?.length) return null;
 
             return (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-200">
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`${title} - 行程表`}
+                    onClick={onClose}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm modal-backdrop"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-white rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-hidden shadow-2xl flex flex-col modal-panel"
+                    >
                         <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
                             <div>
                                 <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2">
@@ -454,7 +369,7 @@
                                     {title} - 行程表
                                 </h3>
                             </div>
-                            <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500">
+                            <button onClick={onClose} aria-label="關閉行程表" className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500">
                                 <XIcon className="w-6 h-6" />
                             </button>
                         </div>
@@ -490,7 +405,485 @@
             );
         };
 
-        const Hero = () => (
+        const createEmptyForm = () => ({
+            id: null,
+            url: "",
+            title: "",
+            cover: "",
+            date: new Date().toISOString().slice(0, 10),
+            description: "",
+            tag: "",
+            schedule: [{ day: "D1", title: "", details: "" }],
+        });
+
+        const TripEditorModal = ({
+            isOpen,
+            editingAlbum,
+            token,
+            onTokenChange,
+            onClose,
+            onSave,
+            saving,
+        }) => {
+            const [form, setForm] = useState(createEmptyForm);
+            const [showTokenInput, setShowTokenInput] = useState(false);
+            const [tokenDraft, setTokenDraft] = useState(token || "");
+            const [sheetUrl, setSheetUrl] = useState("");
+            const [importingSheet, setImportingSheet] = useState(false);
+            const [coverFile, setCoverFile] = useState(null);
+            const [coverPreview, setCoverPreview] = useState("");
+            const [errorMsg, setErrorMsg] = useState("");
+
+            useEffect(() => {
+                if (!isOpen) return;
+                setErrorMsg("");
+                setSheetUrl("");
+                setCoverFile(null);
+                setTokenDraft(token || "");
+                setShowTokenInput(!token);
+
+                if (editingAlbum) {
+                    setForm({
+                        id: editingAlbum.id ?? null,
+                        url: editingAlbum.url || "",
+                        title: editingAlbum.title || "",
+                        cover: editingAlbum.cover || "",
+                        date: editingAlbum.date || "",
+                        description: editingAlbum.description || "",
+                        tag: editingAlbum.tag || "",
+                        schedule:
+                            editingAlbum.schedule?.length > 0
+                                ? editingAlbum.schedule.map((s) => ({ ...s }))
+                                : [{ day: "D1", title: "", details: "" }],
+                    });
+                    setCoverPreview(editingAlbum.cover || "");
+                } else {
+                    setForm(createEmptyForm());
+                    setCoverPreview("");
+                }
+            }, [isOpen, editingAlbum, token]);
+
+            useEffect(() => {
+                if (!isOpen) return;
+                const handleKeyDown = (e) => {
+                    if (e.key === "Escape" && !saving) onClose();
+                };
+                const prevOverflow = document.body.style.overflow;
+                document.body.style.overflow = "hidden";
+                window.addEventListener("keydown", handleKeyDown);
+                return () => {
+                    document.body.style.overflow = prevOverflow;
+                    window.removeEventListener("keydown", handleKeyDown);
+                };
+            }, [isOpen, saving, onClose]);
+
+            if (!isOpen) return null;
+
+            const updateField = (key, value) => {
+                setForm((prev) => ({ ...prev, [key]: value }));
+            };
+
+            const updateScheduleRow = (idx, key, value) => {
+                setForm((prev) => {
+                    const next = prev.schedule.map((item, i) =>
+                        i === idx ? { ...item, [key]: value } : item
+                    );
+                    return { ...prev, schedule: next };
+                });
+            };
+
+            const addScheduleRow = () => {
+                setForm((prev) => ({
+                    ...prev,
+                    schedule: [
+                        ...prev.schedule,
+                        { day: `D${prev.schedule.length + 1}`, title: "", details: "" },
+                    ],
+                }));
+            };
+
+            const removeScheduleRow = (idx) => {
+                setForm((prev) => ({
+                    ...prev,
+                    schedule: prev.schedule
+                        .filter((_, i) => i !== idx)
+                        .map((item, i) => ({ ...item, day: `D${i + 1}` })),
+                }));
+            };
+
+            const handleSaveToken = () => {
+                const trimmed = tokenDraft.trim();
+                onTokenChange(trimmed);
+                if (trimmed) setShowTokenInput(false);
+            };
+
+            const handleCoverFileSelect = async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                    const { dataUrl, base64 } = await readFileAsBase64(file);
+                    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+                    setCoverFile({ base64, ext, name: file.name });
+                    setCoverPreview(dataUrl);
+                    updateField("cover", "");
+                    setErrorMsg("");
+                } catch (err) {
+                    setErrorMsg(err.message);
+                }
+            };
+
+            const handleImportSheet = async () => {
+                if (!sheetUrl.trim()) return;
+                setImportingSheet(true);
+                setErrorMsg("");
+                try {
+                    const table = await fetchGoogleSheetJsonp(sheetUrl.trim());
+                    const { schedule, firstMonthDay } = parseGvizTable(table);
+                    setForm((prev) => {
+                        const year = prev.date?.slice(0, 4) || String(new Date().getFullYear());
+                        return {
+                            ...prev,
+                            date: firstMonthDay ? `${year}-${firstMonthDay}` : prev.date,
+                            schedule,
+                        };
+                    });
+                } catch (err) {
+                    setErrorMsg(err.message);
+                } finally {
+                    setImportingSheet(false);
+                }
+            };
+
+            const buildAlbumPayload = () => {
+                const cleanedSchedule = form.schedule
+                    .map((s, idx) => ({
+                        day: (s.day || `D${idx + 1}`).trim(),
+                        title: s.title.trim(),
+                        details: s.details.trim(),
+                    }))
+                    .filter((s) => s.title || s.details);
+
+                return {
+                    ...(form.id != null ? { id: form.id } : {}),
+                    url: form.url.trim(),
+                    title: form.title.trim(),
+                    cover: form.cover.trim(),
+                    date: form.date.trim(),
+                    description: form.description.trim(),
+                    tag: form.tag.trim(),
+                    schedule: cleanedSchedule,
+                };
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setErrorMsg("");
+
+                if (!form.title.trim() || !form.url.trim() || !form.date.trim()) {
+                    setErrorMsg("請填寫「標題」、「出發日期」與「Google 相簿網址」。");
+                    return;
+                }
+                if (!token) {
+                    setShowTokenInput(true);
+                    setErrorMsg("請先輸入 GitHub Token 才能直接寫入 repo，或改點下方「下載 JSON」。");
+                    return;
+                }
+
+                try {
+                    await onSave(buildAlbumPayload(), coverFile);
+                } catch (err) {
+                    setErrorMsg(err.message || "儲存失敗");
+                }
+            };
+
+            return (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={editingAlbum ? "編輯遊記" : "新增遊記"}
+                    onClick={() => !saving && onClose()}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm modal-backdrop"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col modal-panel"
+                    >
+                        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+                            <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                                <CameraIcon className="w-5 h-5 text-red-600" />
+                                {editingAlbum ? "編輯遊記" : "新增遊記"}
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => !saving && onClose()}
+                                aria-label="關閉視窗"
+                                className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500"
+                            >
+                                <XIcon className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-5 bg-slate-50">
+                            {/* GitHub Token 設定列 */}
+                            <div className="bg-white p-4 rounded-xl border border-slate-200">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                        <KeyIcon className="w-4 h-4 text-slate-500" />
+                                        <span>GitHub 寫入設定</span>
+                                        {token ? (
+                                            <span className="px-2 py-0.5 text-xs bg-emerald-50 text-emerald-700 rounded-full font-medium">已連線</span>
+                                        ) : (
+                                            <span className="px-2 py-0.5 text-xs bg-amber-50 text-amber-700 rounded-full font-medium">未設定 Token</span>
+                                        )}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowTokenInput((v) => !v)}
+                                        className="text-xs text-slate-500 hover:text-red-600 font-medium"
+                                    >
+                                        {showTokenInput ? "收合" : "修改設定"}
+                                    </button>
+                                </div>
+                                {showTokenInput && (
+                                    <div className="mt-3 space-y-2">
+                                        <p className="text-xs text-slate-500 leading-relaxed">
+                                            填入只開放 <code className="bg-slate-100 px-1 rounded">{repoConfig.owner}/{repoConfig.repo}</code> 的{" "}
+                                            <code className="bg-slate-100 px-1 rounded">Contents: Read and write</code> Fine-grained Token（僅存在本機瀏覽器{" "}
+                                            <code className="bg-slate-100 px-1 rounded">localStorage</code>）。{" "}
+                                            <a
+                                                href="https://github.com/settings/personal-access-tokens/new"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="text-red-600 underline"
+                                            >
+                                                前往建立 Token
+                                            </a>
+                                        </p>
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="password"
+                                                value={tokenDraft}
+                                                onChange={(e) => setTokenDraft(e.target.value)}
+                                                placeholder="github_pat_..."
+                                                className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleSaveToken}
+                                                className="px-4 py-2 text-sm font-medium bg-slate-800 text-white rounded-lg hover:bg-slate-700"
+                                            >
+                                                套用
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {errorMsg && (
+                                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+                                    {errorMsg}
+                                </div>
+                            )}
+
+                            {/* 基本資訊 */}
+                            <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+                                <h4 className="font-bold text-slate-800 text-sm">基本欄位</h4>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div className="md:col-span-2">
+                                        <label className="block text-xs font-semibold text-slate-600 mb-1">Google 相簿網址 *</label>
+                                        <input
+                                            type="url"
+                                            required
+                                            value={form.url}
+                                            onChange={(e) => updateField("url", e.target.value)}
+                                            placeholder="https://photos.app.goo.gl/..."
+                                            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-600 mb-1">標題 *</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={form.title}
+                                            onChange={(e) => updateField("title", e.target.value)}
+                                            placeholder="例：2026.10 京阪神城崎温泉"
+                                            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-600 mb-1">出發日期 *</label>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={form.date}
+                                            onChange={(e) => updateField("date", e.target.value)}
+                                            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-600 mb-1">標籤</label>
+                                        <input
+                                            type="text"
+                                            value={form.tag}
+                                            onChange={(e) => updateField("tag", e.target.value)}
+                                            placeholder="例：全國制覇、賞楓、九州踏破"
+                                            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                                            封面圖（可貼網址、上傳檔案，或留空由 GitHub Action 自動從相簿抓取）
+                                        </label>
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="text"
+                                                value={form.cover}
+                                                onChange={(e) => {
+                                                    setCoverFile(null);
+                                                    updateField("cover", e.target.value);
+                                                    setCoverPreview(e.target.value);
+                                                }}
+                                                placeholder="留空即自動抓相簿封面"
+                                                className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                                            />
+                                            <label className="px-3 py-2 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg cursor-pointer inline-flex items-center gap-1 shrink-0">
+                                                <UploadIcon className="w-3.5 h-3.5" />
+                                                上傳
+                                                <input type="file" accept="image/*" onChange={handleCoverFileSelect} className="hidden" />
+                                            </label>
+                                        </div>
+                                        {coverFile && (
+                                            <p className="text-xs text-emerald-700 mt-1">已選取：{coverFile.name}（儲存時一併上傳至 repo）</p>
+                                        )}
+                                    </div>
+                                    <div className="md:col-span-2">
+                                        <label className="block text-xs font-semibold text-slate-600 mb-1">簡介</label>
+                                        <textarea
+                                            rows={2}
+                                            value={form.description}
+                                            onChange={(e) => updateField("description", e.target.value)}
+                                            placeholder="一句話摘要這趟旅程"
+                                            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                                        />
+                                    </div>
+                                </div>
+                                {coverPreview && (
+                                    <div className="w-48 aspect-[4/3] rounded-lg overflow-hidden border border-slate-200 bg-slate-100">
+                                        <img src={coverPreview} alt="封面預覽" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* 行程表區塊 */}
+                            <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <h4 className="font-bold text-slate-800 text-sm">每日行程表（選填）</h4>
+                                    <button
+                                        type="button"
+                                        onClick={addScheduleRow}
+                                        className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg self-start sm:self-auto"
+                                    >
+                                        <PlusIcon className="w-3.5 h-3.5" />
+                                        新增一天
+                                    </button>
+                                </div>
+
+                                {/* Google Sheet 一鍵匯入 */}
+                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                                        <TableIcon className="w-3.5 h-3.5 text-emerald-600" />
+                                        <span>從 Google Sheet 自動帶入行程（免手填）</span>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <input
+                                            type="url"
+                                            value={sheetUrl}
+                                            onChange={(e) => setSheetUrl(e.target.value)}
+                                            placeholder="貼上公開檢視的 Google Sheet 網址..."
+                                            className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        />
+                                        <button
+                                            type="button"
+                                            disabled={importingSheet || !sheetUrl.trim()}
+                                            onClick={handleImportSheet}
+                                            className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 shrink-0"
+                                        >
+                                            {importingSheet ? "解析中..." : "匯入行程"}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-3">
+                                    {form.schedule.map((item, idx) => (
+                                        <div key={idx} className="grid grid-cols-12 gap-2 items-start p-3 rounded-lg bg-slate-50 border border-slate-200">
+                                            <input
+                                                type="text"
+                                                value={item.day}
+                                                onChange={(e) => updateScheduleRow(idx, "day", e.target.value)}
+                                                className="col-span-2 sm:col-span-1 px-2 py-1.5 text-xs font-bold text-center border border-slate-300 rounded-md bg-white"
+                                            />
+                                            <input
+                                                type="text"
+                                                value={item.title}
+                                                onChange={(e) => updateScheduleRow(idx, "title", e.target.value)}
+                                                placeholder="當日標題（例：京都）"
+                                                className="col-span-8 sm:col-span-3 px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                                            />
+                                            <input
+                                                type="text"
+                                                value={item.details}
+                                                onChange={(e) => updateScheduleRow(idx, "details", e.target.value)}
+                                                placeholder="景點、交通、住宿..."
+                                                className="col-span-10 sm:col-span-7 px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => removeScheduleRow(idx)}
+                                                aria-label="刪除此日行程"
+                                                className="col-span-2 sm:col-span-1 p-1.5 text-slate-400 hover:text-red-600 flex justify-center"
+                                            >
+                                                <TrashIcon className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </form>
+
+                        <div className="px-6 py-4 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3">
+                            <button
+                                type="button"
+                                onClick={() => onSave(buildAlbumPayload(), null, { downloadOnly: true })}
+                                className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-300 rounded-lg hover:bg-slate-50"
+                            >
+                                僅下載 JSON
+                            </button>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={onClose}
+                                    className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                                >
+                                    取消
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={handleSubmit}
+                                    className="px-5 py-2 text-sm font-bold bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 shadow-sm"
+                                >
+                                    {saving ? "寫入中..." : "儲存並寫入"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Hero = ({ count }) => (
             <div className="relative bg-slate-900 text-white py-24 overflow-hidden">
                 <div className="absolute inset-0 opacity-20 bg-[url('https://images.unsplash.com/photo-1492571350019-22de08371fd3?q=80&w=2553&auto=format&fit=crop')] bg-cover bg-center" />
                 <div className="relative container mx-auto px-6 text-center z-10">
@@ -498,7 +891,7 @@
                     <p className="text-xl md:text-2xl text-slate-300 max-w-2xl mx-auto font-light mb-8">{mapConfig.description}</p>
                     <div className="inline-flex items-center gap-2 px-4 py-2 bg-red-600/90 rounded-full text-sm font-medium tracking-wide">
                         <MapIcon className="w-4 h-4" />
-                        <span>旅行記錄共 {albumsData.length} 筆</span>
+                        <span>旅行記錄共 {count} 筆</span>
                     </div>
                 </div>
             </div>
@@ -509,31 +902,30 @@
                 <div className="container mx-auto px-4 md:px-6 max-w-7xl">
                     <div className="flex items-center gap-3 mb-8 justify-center lg:justify-start">
                         <div className="p-2 bg-red-100 rounded-lg text-red-600">
-                            <MapIcon className="w-6 h-6"/>
+                            <MapIcon className="w-6 h-6" />
                         </div>
                         <div>
                             <h2 className="text-2xl font-bold text-slate-800">踏破足跡與制縣等級</h2>
                             <p className="text-slate-500 text-sm mt-0.5">全日本 47 都道府縣踩點記錄</p>
                         </div>
                     </div>
-                    
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                         <div className="lg:col-span-5 bg-slate-50 rounded-2xl p-4 border border-slate-200 shadow-md flex flex-col justify-center items-center">
-                            <img 
-                                src="japanex.png" 
-                                alt="日本制縣等級 178" 
+                            <img
+                                src="japanex.png"
+                                alt="日本制縣等級 178"
+                                loading="lazy"
                                 className="w-full h-auto max-h-[500px] object-contain rounded-xl"
                             />
                         </div>
-
                         <div className="lg:col-span-7 bg-slate-100 rounded-2xl overflow-hidden shadow-md border border-slate-200 min-h-[400px]">
-                            <iframe 
-                                src={mapConfig.embedSrc} 
-                                width="100%" 
-                                height="100%" 
-                                style={{ border: 0, minHeight: "400px" }} 
-                                allowFullScreen 
-                                loading="lazy" 
+                            <iframe
+                                src={mapConfig.embedSrc}
+                                width="100%"
+                                height="100%"
+                                style={{ border: 0, minHeight: "400px" }}
+                                allowFullScreen
+                                loading="lazy"
                                 title="My Travel Map"
                             ></iframe>
                         </div>
@@ -541,13 +933,27 @@
                 </div>
             </section>
         );
-        const AlbumCard = ({ album, onOpenSchedule }) => {
+
+        const AlbumCard = ({ album, onOpenSchedule, canManage, onEdit, onDelete }) => {
+            const [imgFailed, setImgFailed] = useState(false);
+
+            useEffect(() => {
+                setImgFailed(false);
+            }, [album.cover]);
+
             return (
-                <div className="group flex flex-col bg-white rounded-xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-xl hover:border-red-200 transition-all duration-300 transform hover:-translate-y-1 h-full">
+                <div className="group flex flex-col bg-white rounded-xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-xl hover:border-red-200 transition-all duration-300 transform hover:-translate-y-1 h-full relative">
                     <a href={album.url} target="_blank" rel="noopener noreferrer" className="block relative aspect-[4/3] bg-slate-50 overflow-hidden cursor-pointer">
                         <div className="absolute inset-0 flex items-center justify-center">
-                            {album.cover ? (
-                                <img src={album.cover} alt={album.title} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                            {album.cover && !imgFailed ? (
+                                <img
+                                    src={album.cover}
+                                    alt={album.title}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    onError={() => setImgFailed(true)}
+                                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                                />
                             ) : (
                                 <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center text-slate-300 group-hover:bg-slate-200 transition-colors">
                                     <div className="p-4 rounded-full bg-white shadow-sm mb-2 group-hover:scale-110 transition-transform duration-500">
@@ -570,6 +976,28 @@
                             </span>
                         </div>
                     </a>
+
+                    {canManage && (
+                        <div className="absolute top-3 left-3 z-20 flex gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => onEdit(album)}
+                                title="編輯遊記"
+                                className="p-1.5 rounded-lg bg-white/90 hover:bg-white text-slate-700 hover:text-red-600 shadow-md backdrop-blur-sm transition-colors"
+                            >
+                                <EditIcon className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onDelete(album)}
+                                title="刪除遊記"
+                                className="p-1.5 rounded-lg bg-white/90 hover:bg-white text-slate-700 hover:text-red-600 shadow-md backdrop-blur-sm transition-colors"
+                            >
+                                <TrashIcon className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    )}
+
                     <div className="p-5 flex flex-col flex-grow">
                         <div className="flex items-center gap-2 text-slate-500 text-sm mb-3">
                             <CalendarIcon className="w-4 h-4" />
@@ -581,7 +1009,7 @@
                             <a href={album.url} target="_blank" rel="noopener noreferrer" className="text-slate-600 text-sm font-medium hover:text-red-600 transition-colors flex items-center gap-1">
                                 前往相簿 <ArrowRightIcon className="w-3 h-3" />
                             </a>
-                            {album.schedule && (
+                            {album.schedule?.length > 0 && (
                                 <button onClick={() => onOpenSchedule(album)} className="text-red-600 bg-red-50 px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-red-100 transition-colors flex items-center gap-1">
                                     <MapPinIcon className="w-3 h-3" />
                                     查看行程
@@ -593,46 +1021,28 @@
             );
         };
 
-        const AlbumGrid = () => {
-            // 將顯示數量改為數值 state，預設初始顯示 20 筆
-            const [displayCount, setDisplayCount] = useState(50);
+        const AlbumGrid = ({ albums, loading, loadError, canManage, onOpenAdd, onEdit, onDelete }) => {
             const [selectedSchedule, setSelectedSchedule] = useState(null);
             const [modalOpen, setModalOpen] = useState(false);
-            
-            // 使用 React.useEffect 監聽視窗滾動事件
-            React.useEffect(() => {
-                const handleScroll = () => {
-                    // 計算是否滾動到接近頁面底部 (距離底部 300px 內觸發)
-                    const scrollPosition = window.innerHeight + document.documentElement.scrollTop;
-                    const threshold = document.documentElement.offsetHeight - 300;
 
-                    if (scrollPosition >= threshold) {
-                        setDisplayCount(prev => {
-                            // 若還有未顯示的資料，每次增加載入 8 筆
-                            if (prev < albumsData.length) {
-                                return Math.min(prev + 8, albumsData.length);
-                            }
-                            return prev;
-                        });
-                    }
-                };
-
-                window.addEventListener('scroll', handleScroll);
-                // 組件卸載時清除監聽器，避免記憶體洩漏
-                return () => window.removeEventListener('scroll', handleScroll);
-            }, []);
-
-            const displayedAlbums = albumsData.slice(0, displayCount);
+            const sortedAlbums = useMemo(
+                () => [...albums].sort((a, b) => (b.date || "").localeCompare(a.date || "")),
+                [albums]
+            );
 
             const handleOpenSchedule = (album) => {
                 setSelectedSchedule(album);
                 setModalOpen(true);
             };
 
+            const handleCloseSchedule = useCallback(() => {
+                setModalOpen(false);
+            }, []);
+
             return (
                 <section className="py-12 bg-slate-50 border-t border-slate-200">
                     <div className="container mx-auto px-4 md:px-6">
-                        <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+                        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-4">
                             <div className="flex items-center gap-3">
                                 <div className="p-2 bg-blue-100 rounded-lg text-blue-600">
                                     <CameraIcon className="w-6 h-6" />
@@ -642,24 +1052,56 @@
                                     <p className="text-slate-500 mt-1">收藏的每一刻精彩回憶</p>
                                 </div>
                             </div>
+                            <button
+                                type="button"
+                                onClick={onOpenAdd}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors self-start sm:self-auto"
+                            >
+                                <PlusIcon className="w-4 h-4" />
+                                新增遊記
+                            </button>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                            {displayedAlbums.map((album) => (
-                                <AlbumCard key={album.id} album={album} onOpenSchedule={handleOpenSchedule} />
-                            ))}
-                        </div>
-                        
-                        {/* 替換為載入中的視覺提示，當所有資料載入完畢後自動隱藏 */}
-                        {displayCount < albumsData.length && (
-                            <div className="mt-12 text-center flex justify-center items-center gap-2 text-slate-400">
-                                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0s' }}></div>
-                                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }}></div>
-                                <span className="text-sm font-medium ml-2">載入更多相簿中...</span>
+
+                        {loadError && (
+                            <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+                                {loadError}
                             </div>
                         )}
-                        
-                        <ItineraryModal schedule={selectedSchedule?.schedule} title={selectedSchedule?.title} isOpen={modalOpen} onClose={() => setModalOpen(false)} />
+
+                        {loading ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                                {[...Array(8)].map((_, i) => (
+                                    <div key={i} className="bg-white rounded-xl overflow-hidden border border-slate-200 animate-pulse">
+                                        <div className="aspect-[4/3] bg-slate-200" />
+                                        <div className="p-5 space-y-3">
+                                            <div className="h-4 bg-slate-200 rounded w-1/3" />
+                                            <div className="h-5 bg-slate-200 rounded w-3/4" />
+                                            <div className="h-4 bg-slate-200 rounded w-full" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                                {sortedAlbums.map((album) => (
+                                    <AlbumCard
+                                        key={album.id ?? album.url ?? `${album.date}-${album.title}`}
+                                        album={album}
+                                        canManage={canManage}
+                                        onEdit={onEdit}
+                                        onDelete={onDelete}
+                                        onOpenSchedule={handleOpenSchedule}
+                                    />
+                                ))}
+                            </div>
+                        )}
+
+                        <ItineraryModal
+                            schedule={selectedSchedule?.schedule}
+                            title={selectedSchedule?.title}
+                            isOpen={modalOpen}
+                            onClose={handleCloseSchedule}
+                        />
                     </div>
                 </section>
             );
@@ -675,12 +1117,190 @@
         );
 
         function App() {
+            const [albums, setAlbums] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [loadError, setLoadError] = useState("");
+            const [token, setToken] = useState(() => localStorage.getItem(repoConfig.tokenKey) || "");
+            const [editorOpen, setEditorOpen] = useState(false);
+            const [editingAlbum, setEditingAlbum] = useState(null);
+            const [saving, setSaving] = useState(false);
+            const [toast, setToast] = useState("");
+
+            const showToast = useCallback((msg) => {
+                setToast(msg);
+                setTimeout(() => setToast(""), 4500);
+            }, []);
+
+            const handleTokenChange = useCallback((nextToken) => {
+                setToken(nextToken);
+                if (nextToken) {
+                    localStorage.setItem(repoConfig.tokenKey, nextToken);
+                } else {
+                    localStorage.removeItem(repoConfig.tokenKey);
+                }
+            }, []);
+
+            // 載入遊記資料：若有設定 GitHub Token 優先讀即時 Contents API，否則讀靜態 data/albums.json
+            useEffect(() => {
+                let cancelled = false;
+                async function loadAlbums() {
+                    setLoading(true);
+                    setLoadError("");
+                    try {
+                        let parsed = null;
+                        if (token) {
+                            try {
+                                const file = await githubFetchFile(token, repoConfig.dataPath);
+                                if (file?.content) {
+                                    parsed = JSON.parse(fromBase64Utf8(file.content));
+                                }
+                            } catch {
+                                // Token 失效或網路問題時退回讀取靜態檔案
+                            }
+                        }
+                        if (!parsed) {
+                            const res = await fetch(`./${repoConfig.dataPath}`, { cache: "no-cache" });
+                            if (!res.ok) throw new Error(`無法載入 ${repoConfig.dataPath} (${res.status})`);
+                            parsed = await res.json();
+                        }
+                        if (!cancelled) setAlbums(Array.isArray(parsed) ? parsed : []);
+                    } catch (err) {
+                        if (!cancelled) {
+                            const isFileProtocol = window.location.protocol === "file:";
+                            setLoadError(
+                                isFileProtocol
+                                    ? "本機直接雙擊開啟 HTML 會被瀏覽器擋住讀取 data/albums.json，請改用 GitHub Pages 或本機伺服器（如 npx serve）開啟。"
+                                    : err.message
+                            );
+                        }
+                    } finally {
+                        if (!cancelled) setLoading(false);
+                    }
+                }
+                loadAlbums();
+                return () => {
+                    cancelled = true;
+                };
+            }, [token]);
+
+            const handleOpenAdd = () => {
+                setEditingAlbum(null);
+                setEditorOpen(true);
+            };
+
+            const handleEditAlbum = (album) => {
+                setEditingAlbum(album);
+                setEditorOpen(true);
+            };
+
+            const isSameAlbum = (a, target) =>
+                target.id != null ? a.id === target.id : a === target;
+
+            const handleSaveTrip = async (payload, coverFile, options = {}) => {
+                const isEdit = editingAlbum != null;
+                let finalPayload = { ...payload };
+
+                if (!isEdit) {
+                    const maxId = albums.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
+                    finalPayload.id = maxId + 1;
+                } else {
+                    finalPayload.id = editingAlbum.id;
+                }
+
+                if (options.downloadOnly) {
+                    const nextList = isEdit
+                        ? albums.map((a) => (isSameAlbum(a, editingAlbum) ? finalPayload : a))
+                        : [finalPayload, ...albums];
+                    const sorted = [...nextList].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+                    downloadJson(sorted);
+                    setAlbums(sorted);
+                    setEditorOpen(false);
+                    showToast("已下載更新後的 albums.json");
+                    return;
+                }
+
+                setSaving(true);
+                try {
+                    if (coverFile) {
+                        const slug = `${finalPayload.date || "trip"}-${Date.now().toString(36)}.${coverFile.ext}`;
+                        const coverPath = `assets/covers/${slug}`;
+                        await githubPutFile(token, coverPath, coverFile.base64, `Add cover image: ${finalPayload.title}`);
+                        finalPayload.cover = `./${coverPath}`;
+                    }
+
+                    const nextList = isEdit
+                        ? albums.map((a) => (isSameAlbum(a, editingAlbum) ? finalPayload : a))
+                        : [finalPayload, ...albums];
+                    const sorted = [...nextList].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+                    await githubPutFile(
+                        token,
+                        repoConfig.dataPath,
+                        toBase64Utf8(JSON.stringify(sorted, null, 2) + "\n"),
+                        `${isEdit ? "Update" : "Add"} trip: ${finalPayload.title}`
+                    );
+
+                    setAlbums(sorted);
+                    setEditorOpen(false);
+                    showToast(
+                        finalPayload.cover
+                            ? "已寫入 GitHub！GitHub Pages 約 30 秒內自動更新。"
+                            : "已寫入 GitHub！封面圖將由 Action 自動從相簿抓取。"
+                    );
+                } finally {
+                    setSaving(false);
+                }
+            };
+
+            const handleDeleteAlbum = async (album) => {
+                if (!confirm(`確定要刪除「${album.title}」嗎？`)) return;
+                if (!token) {
+                    showToast("請先在新增視窗設定 GitHub Token");
+                    return;
+                }
+                const nextList = albums.filter((a) => !isSameAlbum(a, album));
+                try {
+                    await githubPutFile(
+                        token,
+                        repoConfig.dataPath,
+                        toBase64Utf8(JSON.stringify(nextList, null, 2) + "\n"),
+                        `Delete trip: ${album.title}`
+                    );
+                    setAlbums(nextList);
+                    showToast(`已刪除「${album.title}」`);
+                } catch (err) {
+                    alert(`刪除失敗：${err.message}`);
+                }
+            };
+
             return (
                 <div className="min-h-screen bg-white font-sans text-slate-900 selection:bg-red-100 selection:text-red-900">
-                    <Hero />
-                    <AlbumGrid />
+                    {toast && (
+                        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium modal-panel">
+                            {toast}
+                        </div>
+                    )}
+                    <Hero count={albums.length} />
+                    <AlbumGrid
+                        albums={albums}
+                        loading={loading}
+                        loadError={loadError}
+                        canManage={Boolean(token)}
+                        onOpenAdd={handleOpenAdd}
+                        onEdit={handleEditAlbum}
+                        onDelete={handleDeleteAlbum}
+                    />
                     <MapSection />
                     <Footer />
+                    <TripEditorModal
+                        isOpen={editorOpen}
+                        editingAlbum={editingAlbum}
+                        token={token}
+                        onTokenChange={handleTokenChange}
+                        onClose={() => setEditorOpen(false)}
+                        onSave={handleSaveTrip}
+                        saving={saving}
+                    />
                 </div>
             );
         }
@@ -691,6 +1311,3 @@
 </body>
 
 </html>
-
-
-
