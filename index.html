@@ -758,14 +758,70 @@
 
         const PREFECTURE_NAMES = PREFECTURE_LABELS.map((p) => p.name);
 
+        const MAP_SIZE = 1000;
+        const MAX_ZOOM = 5;
+        const SNAP_RESET_THRESHOLD = 1.04;
+        const DRAG_THRESHOLD_PX = 6;
+
+        const clampViewBox = (vb) => {
+            const size = Math.min(MAP_SIZE, Math.max(MAP_SIZE / MAX_ZOOM, vb.size));
+            const maxOffset = MAP_SIZE - size;
+            return {
+                x: Math.min(maxOffset, Math.max(0, vb.x)),
+                y: Math.min(maxOffset, Math.max(0, vb.y)),
+                size,
+            };
+        };
+
         const JapanPrefectureMap = ({ savedLevels, canManage, onSaveLevels, savingLevels }) => {
             const [draftLevels, setDraftLevels] = useState(savedLevels || {});
             const [selectedPref, setSelectedPref] = useState(null);
             const [hoveredPref, setHoveredPref] = useState(null);
             const [showLabels, setShowLabels] = useState(true);
             const [mapInnerHtml, setMapInnerHtml] = useState("");
+            const [viewBox, setViewBox] = useState({ x: 0, y: 0, size: MAP_SIZE });
+            const [isPanning, setIsPanning] = useState(false);
+            const mapViewportRef = useRef(null);
             const svgRef = useRef(null);
             const mapGroupRef = useRef(null);
+            const viewBoxRef = useRef({ x: 0, y: 0, size: MAP_SIZE });
+            const rafIdRef = useRef(null);
+            const suppressClickUntilRef = useRef(0);
+
+            const applyViewBox = useCallback((nextVb, immediateState = false) => {
+                const clamped = clampViewBox(nextVb);
+                viewBoxRef.current = clamped;
+                if (svgRef.current) {
+                    svgRef.current.setAttribute(
+                        "viewBox",
+                        `${clamped.x} ${clamped.y} ${clamped.size} ${clamped.size}`
+                    );
+                }
+                if (immediateState) {
+                    if (rafIdRef.current) {
+                        cancelAnimationFrame(rafIdRef.current);
+                        rafIdRef.current = null;
+                    }
+                    setViewBox(clamped);
+                    return;
+                }
+                if (!rafIdRef.current) {
+                    rafIdRef.current = requestAnimationFrame(() => {
+                        rafIdRef.current = null;
+                        setViewBox(viewBoxRef.current);
+                    });
+                }
+            }, []);
+
+            const handleResetZoom = useCallback(() => {
+                applyViewBox({ x: 0, y: 0, size: MAP_SIZE }, true);
+            }, [applyViewBox]);
+
+            useEffect(() => {
+                return () => {
+                    if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+                };
+            }, []);
 
             useEffect(() => {
                 setDraftLevels(savedLevels || {});
@@ -790,6 +846,239 @@
                 };
             }, []);
 
+            // 地圖框內雙指縮放與平移（手機雙指捏合、放大後單指拖曳、桌機觸控板雙指縮放與滑鼠拖曳）
+            useEffect(() => {
+                const viewport = mapViewportRef.current;
+                if (!viewport) return;
+
+                const gesture = {
+                    mode: "idle", // "idle" | "pinch" | "pan" | "mouse-pan"
+                    startVb: null,
+                    startDist: 0,
+                    anchorSvgX: 0,
+                    anchorSvgY: 0,
+                    startClientX: 0,
+                    startClientY: 0,
+                    moved: false,
+                };
+
+                const getSvgRect = () => (svgRef.current || viewport).getBoundingClientRect();
+
+                const beginPinch = (touches) => {
+                    const [t0, t1] = touches;
+                    const rect = getSvgRect();
+                    if (!rect.width || !rect.height) return;
+                    const vb = viewBoxRef.current;
+                    const midX = (t0.clientX + t1.clientX) / 2;
+                    const midY = (t0.clientY + t1.clientY) / 2;
+                    const nx = (midX - rect.left) / rect.width;
+                    const ny = (midY - rect.top) / rect.height;
+
+                    gesture.mode = "pinch";
+                    gesture.startVb = { ...vb };
+                    gesture.startDist = Math.max(Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY), 1);
+                    gesture.anchorSvgX = vb.x + nx * vb.size;
+                    gesture.anchorSvgY = vb.y + ny * vb.size;
+                    gesture.moved = true;
+                };
+
+                const beginTouchPan = (touch) => {
+                    gesture.mode = "pan";
+                    gesture.startVb = { ...viewBoxRef.current };
+                    gesture.startClientX = touch.clientX;
+                    gesture.startClientY = touch.clientY;
+                    gesture.moved = false;
+                };
+
+                const handleTouchStart = (e) => {
+                    if (e.target.closest?.("button")) return;
+
+                    if (e.touches.length === 2) {
+                        e.preventDefault();
+                        beginPinch(e.touches);
+                        return;
+                    }
+                    if (e.touches.length === 1 && viewBoxRef.current.size < MAP_SIZE - 0.5) {
+                        beginTouchPan(e.touches[0]);
+                    } else if (e.touches.length > 2) {
+                        e.preventDefault();
+                    }
+                };
+
+                const handleTouchMove = (e) => {
+                    if (e.touches.length === 2) {
+                        e.preventDefault();
+                        if (gesture.mode !== "pinch") {
+                            beginPinch(e.touches);
+                            return;
+                        }
+                        const [t0, t1] = e.touches;
+                        const rect = getSvgRect();
+                        if (!rect.width || !rect.height) return;
+
+                        const dist = Math.max(Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY), 1);
+                        const midX = (t0.clientX + t1.clientX) / 2;
+                        const midY = (t0.clientY + t1.clientY) / 2;
+                        const nx = (midX - rect.left) / rect.width;
+                        const ny = (midY - rect.top) / rect.height;
+
+                        const nextSize = Math.min(
+                            MAP_SIZE,
+                            Math.max(MAP_SIZE / MAX_ZOOM, gesture.startVb.size * (gesture.startDist / dist))
+                        );
+                        const nextX = gesture.anchorSvgX - nx * nextSize;
+                        const nextY = gesture.anchorSvgY - ny * nextSize;
+                        applyViewBox({ x: nextX, y: nextY, size: nextSize });
+                        return;
+                    }
+
+                    if (e.touches.length === 1 && gesture.mode === "pan") {
+                        const touch = e.touches[0];
+                        const dx = touch.clientX - gesture.startClientX;
+                        const dy = touch.clientY - gesture.startClientY;
+                        if (!gesture.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+                            gesture.moved = true;
+                        }
+                        if (gesture.moved) {
+                            e.preventDefault();
+                            const rect = getSvgRect();
+                            if (!rect.width || !rect.height) return;
+                            const scaleX = gesture.startVb.size / rect.width;
+                            const scaleY = gesture.startVb.size / rect.height;
+                            applyViewBox({
+                                x: gesture.startVb.x - dx * scaleX,
+                                y: gesture.startVb.y - dy * scaleY,
+                                size: gesture.startVb.size,
+                            });
+                        }
+                    }
+                };
+
+                const handleTouchEnd = (e) => {
+                    const hadGesture = gesture.mode === "pinch" || gesture.moved;
+                    if (hadGesture) {
+                        suppressClickUntilRef.current = Date.now() + 350;
+                    }
+
+                    if (e.touches.length === 2) {
+                        beginPinch(e.touches);
+                        return;
+                    }
+
+                    if (e.touches.length === 1 && viewBoxRef.current.size < MAP_SIZE - 0.5) {
+                        const wasPinch = gesture.mode === "pinch";
+                        beginTouchPan(e.touches[0]);
+                        if (wasPinch) gesture.moved = true;
+                        return;
+                    }
+
+                    gesture.mode = "idle";
+                    gesture.moved = false;
+
+                    if (!hadGesture) return;
+
+                    if (viewBoxRef.current.size >= MAP_SIZE / SNAP_RESET_THRESHOLD) {
+                        applyViewBox({ x: 0, y: 0, size: MAP_SIZE }, true);
+                    } else {
+                        applyViewBox(viewBoxRef.current, true);
+                    }
+                };
+
+                const handleGesture = (e) => {
+                    e.preventDefault();
+                };
+
+                const handleWheel = (e) => {
+                    if (!e.ctrlKey) return;
+                    e.preventDefault();
+                    const rect = getSvgRect();
+                    if (!rect.width || !rect.height) return;
+                    const vb = viewBoxRef.current;
+                    const nx = (e.clientX - rect.left) / rect.width;
+                    const ny = (e.clientY - rect.top) / rect.height;
+                    const anchorSvgX = vb.x + nx * vb.size;
+                    const anchorSvgY = vb.y + ny * vb.size;
+
+                    const clampedDelta = Math.max(-60, Math.min(60, e.deltaY));
+                    const rawSize = vb.size * Math.exp(clampedDelta * 0.01);
+                    const nextSize =
+                        rawSize >= MAP_SIZE / 1.01
+                            ? MAP_SIZE
+                            : Math.min(MAP_SIZE, Math.max(MAP_SIZE / MAX_ZOOM, rawSize));
+                    const nextX = anchorSvgX - nx * nextSize;
+                    const nextY = anchorSvgY - ny * nextSize;
+                    applyViewBox({ x: nextX, y: nextY, size: nextSize });
+                };
+
+                const handleMouseDown = (e) => {
+                    if (e.button !== 0 || e.target.closest?.("button")) return;
+                    if (viewBoxRef.current.size >= MAP_SIZE - 0.5) return;
+                    gesture.mode = "mouse-pan";
+                    gesture.startVb = { ...viewBoxRef.current };
+                    gesture.startClientX = e.clientX;
+                    gesture.startClientY = e.clientY;
+                    gesture.moved = false;
+                };
+
+                const handleMouseMove = (e) => {
+                    if (gesture.mode !== "mouse-pan") return;
+                    const dx = e.clientX - gesture.startClientX;
+                    const dy = e.clientY - gesture.startClientY;
+                    if (!gesture.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+                        gesture.moved = true;
+                        setIsPanning(true);
+                    }
+                    if (gesture.moved) {
+                        const rect = getSvgRect();
+                        if (!rect.width || !rect.height) return;
+                        const scaleX = gesture.startVb.size / rect.width;
+                        const scaleY = gesture.startVb.size / rect.height;
+                        applyViewBox({
+                            x: gesture.startVb.x - dx * scaleX,
+                            y: gesture.startVb.y - dy * scaleY,
+                            size: gesture.startVb.size,
+                        });
+                    }
+                };
+
+                const handleMouseUp = () => {
+                    if (gesture.mode !== "mouse-pan") return;
+                    if (gesture.moved) {
+                        suppressClickUntilRef.current = Date.now() + 250;
+                        applyViewBox(viewBoxRef.current, true);
+                    }
+                    gesture.mode = "idle";
+                    gesture.moved = false;
+                    setIsPanning(false);
+                };
+
+                viewport.addEventListener("touchstart", handleTouchStart, { passive: false });
+                viewport.addEventListener("touchmove", handleTouchMove, { passive: false });
+                viewport.addEventListener("touchend", handleTouchEnd, { passive: false });
+                viewport.addEventListener("touchcancel", handleTouchEnd, { passive: false });
+                viewport.addEventListener("gesturestart", handleGesture, { passive: false });
+                viewport.addEventListener("gesturechange", handleGesture, { passive: false });
+                viewport.addEventListener("gestureend", handleGesture, { passive: false });
+                viewport.addEventListener("wheel", handleWheel, { passive: false });
+                viewport.addEventListener("mousedown", handleMouseDown);
+                window.addEventListener("mousemove", handleMouseMove);
+                window.addEventListener("mouseup", handleMouseUp);
+
+                return () => {
+                    viewport.removeEventListener("touchstart", handleTouchStart);
+                    viewport.removeEventListener("touchmove", handleTouchMove);
+                    viewport.removeEventListener("touchend", handleTouchEnd);
+                    viewport.removeEventListener("touchcancel", handleTouchEnd);
+                    viewport.removeEventListener("gesturestart", handleGesture);
+                    viewport.removeEventListener("gesturechange", handleGesture);
+                    viewport.removeEventListener("gestureend", handleGesture);
+                    viewport.removeEventListener("wheel", handleWheel);
+                    viewport.removeEventListener("mousedown", handleMouseDown);
+                    window.removeEventListener("mousemove", handleMouseMove);
+                    window.removeEventListener("mouseup", handleMouseUp);
+                };
+            }, [applyViewBox]);
+
             // 綁定地圖點擊與滑鼠移入事件（事件委派）
             useEffect(() => {
                 const container = mapGroupRef.current;
@@ -811,6 +1100,7 @@
                 };
 
                 const handleClick = (e) => {
+                    if (Date.now() < suppressClickUntilRef.current) return;
                     const name = getPrefName(e.target);
                     if (name) {
                         setSelectedPref((prev) => (prev === name ? null : name));
@@ -904,8 +1194,10 @@
             const handleExportPng = () => {
                 const svgEl = svgRef.current;
                 if (!svgEl) return;
+                const clonedSvg = svgEl.cloneNode(true);
+                clonedSvg.setAttribute("viewBox", `0 0 ${MAP_SIZE} ${MAP_SIZE}`);
                 const serializer = new XMLSerializer();
-                const svgStr = serializer.serializeToString(svgEl);
+                const svgStr = serializer.serializeToString(clonedSvg);
                 const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
                 const url = URL.createObjectURL(svgBlob);
                 const img = new Image();
@@ -928,6 +1220,8 @@
 
             const activePref = selectedPref || hoveredPref;
             const activeLevel = activePref ? Number(draftLevels[activePref]) || 0 : null;
+            const zoomScale = MAP_SIZE / viewBox.size;
+            const isZoomed = zoomScale > 1.02;
 
             return (
                 <div className="flex flex-col h-full">
@@ -998,11 +1292,28 @@
                         </div>
                     </div>
 
-                    <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-[#9dc3fb]">
+                    <div
+                        ref={mapViewportRef}
+                        style={{ touchAction: isZoomed ? "none" : "pan-y" }}
+                        className={`relative rounded-xl overflow-hidden border border-slate-200 bg-[#9dc3fb] ${
+                            isPanning ? "cursor-grabbing" : isZoomed ? "cursor-grab" : ""
+                        }`}
+                    >
+                        {isZoomed && (
+                            <button
+                                type="button"
+                                onClick={handleResetZoom}
+                                className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/75 hover:bg-slate-900/90 text-white text-xs font-medium shadow-md backdrop-blur-sm transition-colors"
+                                aria-label="重置地圖縮放"
+                            >
+                                <span>{zoomScale.toFixed(1)}×</span>
+                                <span className="opacity-80">重置</span>
+                            </button>
+                        )}
                         <svg
                             ref={svgRef}
                             xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 1000 1000"
+                            viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.size} ${viewBox.size}`}
                             className="w-full h-auto block select-none"
                         >
                             <rect x="0" y="0" width="1000" height="1000" fill="#9dc3fb" />
@@ -1157,8 +1468,9 @@
                             </div>
                         </div>
                     )}
-                    <div className="mt-2 text-[11px] text-slate-400 text-right">
-                        Map SVG: Geolonia / Wikipedia (GFDL)
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
+                        <span>可雙指縮放地圖</span>
+                        <span>Map SVG: Geolonia / Wikipedia (GFDL)</span>
                     </div>
                 </div>
             );
